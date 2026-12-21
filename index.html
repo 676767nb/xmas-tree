@@ -3195,8 +3195,62 @@ const Sound = {
 };
 
 const Music = {
-  bus: null, pad: null, next: 0, timer: 0, chord: 0, root: 146.83,
-  CH: [[0, 4, 7, 11, 14], [9, 12, 16, 19], [5, 9, 12, 16], [7, 11, 14, 19]],
+  bus: null, pad: null, dry: null, conv: null, timer: 0, root: 146.83,
+  playing: false, songIdx: 0, events: null, evIdx: 0, next: 0,
+  /* ------------------------------------------------------------------
+     圣诞轻音乐歌单：三首公有领域传统颂歌（钢琴盒 / 八音盒音色）
+     音高用 MIDI 编号（60 = C4），时值单位为「拍」；transpose 为整体移调
+     chords 每个小节一个和弦根音（相对 C 的半音数，0=C 5=F 7=G）
+     ------------------------------------------------------------------ */
+  SONGS: [
+    { // 平安夜 Silent Night —— 3/4 慢板，最温柔的一首
+      name: 'Silent Night', bpm: 66, bpb: 3, transpose: 2, jingle: false, lead: 0.100, gap: 3,
+      chords: [0, 0, 0, 0, 7, 7, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 7, 7, 0, 7, 7, 0],
+      mel: [
+        [[67, 1.5], [69, 0.5], [67, 1]], [[64, 3]],
+        [[67, 1.5], [69, 0.5], [67, 1]], [[64, 3]],
+        [[74, 2], [74, 1]], [[71, 3]],
+        [[72, 2], [72, 1]], [[67, 3]],
+        [[69, 2], [69, 1]], [[72, 1.5], [71, 0.5], [69, 1]],
+        [[67, 1.5], [69, 0.5], [67, 1]], [[64, 3]],
+        [[69, 2], [69, 1]], [[72, 1.5], [71, 0.5], [69, 1]],
+        [[67, 1.5], [69, 0.5], [67, 1]], [[64, 3]],
+        [[74, 2], [74, 1]], [[77, 1.5], [74, 0.5], [71, 1]],
+        [[72, 3]],
+        [[74, 2], [74, 1]], [[77, 1.5], [74, 0.5], [71, 1]],
+        [[72, 3]]
+      ]
+    },
+    { // 我们祝你圣诞快乐 We Wish You a Merry Christmas —— 3/4 轻快
+      name: 'We Wish You a Merry Christmas', bpm: 106, bpb: 3, transpose: 2, jingle: true, lead: 0.105, gap: 2,
+      chords: [null, 0, 5, 0, 7, 0, 5, 7, 0, 0, 7, 0, 7, 0, 0, 7, 0],
+      mel: [
+        [[null, 2], [67, 1]],
+        [[72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5]], [[69, 2], [69, 1]],
+        [[74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5]], [[71, 1.5], [67, 1.5]],
+        [[76, 1], [76, 0.5], [77, 0.5], [76, 0.5], [74, 0.5]], [[72, 1], [69, 1], [67, 0.5], [67, 0.5]],
+        [[69, 1], [74, 1], [71, 1]], [[72, 2], [67, 1]],
+        [[72, 1], [72, 1], [72, 1]], [[71, 2], [71, 1]],
+        [[72, 1], [71, 1], [69, 1]], [[67, 2], [74, 1]],
+        [[76, 1], [74, 0.5], [74, 0.5], [72, 0.5], [72, 0.5]], [[67, 1], [67, 0.5], [67, 0.5], [67, 1]],
+        [[69, 1], [74, 1], [71, 1]], [[72, 3]]
+      ]
+    },
+    { // 铃儿响叮当 Jingle Bells（副歌）—— 4/4 欢快
+      name: 'Jingle Bells', bpm: 112, bpb: 4, transpose: 2, jingle: true, lead: 0.105, gap: 2,
+      chords: [0, 0, 0, 0, 5, 0, 7, 7, 0, 0, 0, 0, 5, 0, 7, 0],
+      mel: [
+        [[64, 1], [64, 1], [64, 2]], [[64, 1], [64, 1], [64, 2]],
+        [[64, 1], [67, 1], [60, 1.5], [62, 0.5]], [[64, 4]],
+        [[65, 1], [65, 1], [65, 1.5], [65, 0.5]], [[65, 1], [64, 1], [64, 1], [64, 0.5], [64, 0.5]],
+        [[64, 1], [62, 1], [62, 1], [64, 1]], [[62, 2], [67, 2]],
+        [[64, 1], [64, 1], [64, 2]], [[64, 1], [64, 1], [64, 2]],
+        [[64, 1], [67, 1], [60, 1.5], [62, 0.5]], [[64, 4]],
+        [[65, 1], [65, 1], [65, 1.5], [65, 0.5]], [[65, 1], [64, 1], [64, 1], [64, 0.5], [64, 0.5]],
+        [[67, 1], [67, 1], [65, 1], [62, 1]], [[60, 4]]
+      ]
+    }
+  ],
   init() {
     const c = Sound.ctx; if (!c || this.bus) return;
     const bus = c.createGain(); bus.gain.value = 0.0001; bus.connect(Sound.master);
@@ -3210,28 +3264,31 @@ const Music = {
     const dry = c.createGain(); dry.gain.value = 0.32; dry.connect(bus);
     this.bus = bus; this.conv = conv; this.dry = dry;
 
+    // 柔和铺底音色（随和弦缓慢换音）
     const pg = c.createGain(); pg.gain.value = 0.0001; pg.connect(dry); pg.connect(conv);
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 580; lp.Q.value = 0.5;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 760; lp.Q.value = 0.5;
     lp.connect(pg);
     const o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator();
     o1.type = 'triangle'; o2.type = 'triangle'; o3.type = 'sine';
-    o1.frequency.value = this.root / 2;
-    o2.frequency.value = this.root / 2 * 1.0045;
-    o3.frequency.value = this.root;
+    o1.frequency.value = this.root;
+    o2.frequency.value = this.root * 1.4983;
+    o3.frequency.value = this.root * 2;
     [o1, o2, o3].forEach(o => { o.connect(lp); o.start(); });
     this.pad = { g: pg, osc: [o1, o2, o3] };
 
+    // 极轻的冬夜风声
     const nlen = Math.floor(c.sampleRate * 4), nb = c.createBuffer(1, nlen, c.sampleRate), nd = nb.getChannelData(0);
     for (let i = 0; i < nlen; i++) nd[i] = Math.random() * 2 - 1;
     const wSrc = c.createBufferSource(); wSrc.buffer = nb; wSrc.loop = true;
     const wBP = c.createBiquadFilter(); wBP.type = 'bandpass'; wBP.frequency.value = 420; wBP.Q.value = 0.6;
-    const wGain = c.createGain(); wGain.gain.value = 0.020;
+    const wGain = c.createGain(); wGain.gain.value = 0.018;
     const lfo = c.createOscillator(); lfo.frequency.value = 0.07;
-    const lfoG = c.createGain(); lfoG.gain.value = 0.012;
+    const lfoG = c.createGain(); lfoG.gain.value = 0.010;
     lfo.connect(lfoG); lfoG.connect(wGain.gain);
     wSrc.connect(wBP); wBP.connect(wGain); wGain.connect(dry);
     wSrc.start(); lfo.start();
   },
+  // 八音盒式音色：基音 + 微弱泛音
   note(f, t, vel) {
     audioPulse = Math.min(1.0, audioPulse + vel * 4.5);
     const c = Sound.ctx, o = c.createOscillator(), o2 = c.createOscillator();
@@ -3240,48 +3297,121 @@ const Music = {
     o2.type = 'sine'; o2.frequency.value = f * 2.0015;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vel, t + 0.009);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
     g2.gain.setValueAtTime(0.0001, t);
     g2.gain.exponentialRampToValueAtTime(vel * 0.22, t + 0.007);
-    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
     o.connect(g); o2.connect(g2);
     g.connect(this.dry); g.connect(this.conv); g2.connect(this.conv);
-    o.start(t); o2.start(t); o.stop(t + 2.9); o2.stop(t + 1.0);
+    o.start(t); o2.start(t); o.stop(t + 2.7); o2.stop(t + 0.95);
   },
-  setChord(i, dur) {
-    if (!this.pad) return;
-    this.chord = i;
-    const t = Sound.ctx.currentTime + 0.1;
-    const base = this.root * Math.pow(2, this.CH[i][0] / 12) / 2;
+  // 和弦铺底：根音 + 五度 + 八度
+  padTo(rootMidi, glide) {
+    const c = Sound.ctx; if (!this.pad || !c) return;
+    const t = c.currentTime + 0.04;
+    const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+    const fs = [hz(rootMidi), hz(rootMidi + 7), hz(rootMidi + 12)];
     this.pad.osc.forEach((o, k) => {
       o.frequency.cancelScheduledValues(t);
-      o.frequency.linearRampToValueAtTime(k < 2 ? base * (k ? 1.0045 : 1) : base * 2, t + (dur || 3.2));
+      o.frequency.setValueAtTime(Math.max(20, o.frequency.value), t);
+      o.frequency.linearRampToValueAtTime(fs[k], t + (glide || 0.8));
     });
   },
-  schedule() {
+  // 极轻的雪橇铃点
+  jingle(t, vel) {
     const c = Sound.ctx; if (!c) return;
-    const now = c.currentTime;
-    while (this.next < now + 1.5) {
-      const ch = this.CH[this.chord];
-      const semi = ch[Math.floor(Math.random() * ch.length)] + (Math.random() < 0.35 ? 12 : 0);
-      const f = this.root * Math.pow(2, (semi + 12) / 12) * (Math.random() < 0.18 ? 2 : 1);
-      this.note(f, this.next, 0.080 + Math.random() * 0.05);
-      if (Math.random() < 0.24) this.note(f * 1.5, this.next + 0.16, 0.036);
-      this.next += (Math.random() < 0.45 ? 1.65 : 1.05) + Math.random() * 0.65;
-      if (Math.random() < 0.20) this.setChord((this.chord + 1) % 4);
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.value = 2637 * (Math.random() < 0.35 ? 1.1892 : 1);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vel, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    o.connect(g); g.connect(this.dry);
+    const g2 = c.createGain(); g2.gain.setValueAtTime(vel * 1.6, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    g.connect(g2); g2.connect(this.conv);
+    o.start(t); o.stop(t + 0.1);
+  },
+  // 把一首歌展开成按时间排好序的事件表（旋律 + 低音 + 分解和弦 + 铃点）
+  build(songIdx, startAt) {
+    const s = this.SONGS[songIdx];
+    const spb = 60 / s.bpm;
+    const T = b => startAt + b * spb;
+    const tr = s.transpose || 0;
+    const ev = [];
+    for (let b = 0; b < s.mel.length; b++) {
+      const b0 = b * s.bpb;
+      const ch = s.chords[b];
+      if (ch != null) {
+        const root = 48 + tr + ch;            // C3 起算的和弦根音（移到 D 大调后 D3 = 146.8Hz）
+        ev.push({ t: T(b0), k: 'chord', midi: root, dur: s.bpb * spb * 0.96 });
+        ev.push({ t: T(b0), k: 'note', midi: root, vel: 0.050, kind: 'bass' });
+        const arp = s.bpb === 3 ? [0, 7, 4] : [0, 7, 4, 12];
+        const step = s.bpb / arp.length;
+        arp.forEach((iv, i) => ev.push({ t: T(b0 + i * step), k: 'note', midi: root + 12 + iv, vel: 0.023, kind: 'arp' }));
+      }
+      if (s.jingle) {
+        const beats = s.bpb === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+        beats.forEach(bt => ev.push({ t: T(b0 + bt), k: 'jingle', vel: bt === 0 ? 0.014 : 0.008 }));
+      }
+    }
+    let beat = 0;
+    for (const bar of s.mel) {
+      for (const n of bar) {
+        if (n[0] != null) {
+          const vel = (s.lead || 0.1) * (beat % s.bpb === 0 ? 1.08 : 0.95);
+          ev.push({ t: T(beat), k: 'note', midi: n[0] + tr, vel, kind: 'mel' });
+        }
+        beat += n[1];
+      }
+    }
+    ev.sort((a, b) => (a.t - b.t) || ((a.k === 'chord' ? 0 : 1) - (b.k === 'chord' ? 0 : 1)));
+    return ev;
+  },
+  fire(e) {
+    if (e.k === 'chord') this.padTo(e.midi, Math.min(1.1, e.dur));
+    else if (e.k === 'jingle') this.jingle(e.t, e.vel);
+    else this.note(440 * Math.pow(2, (e.midi - 69) / 12), e.t, e.vel);
+  },
+  schedule() {
+    if (!Sound.ctx || !this.events) return;
+    const now = Sound.ctx.currentTime;
+    if (this.next < now - 0.5) {          // 切后台回来：从当前小节重新对齐，不补播
+      this.next = now + 0.12;
+      this.events = this.build(this.songIdx, this.next);
+      this.evIdx = 0;
+    }
+    let guard = 0;
+    while (this.next < now + 1.4 && guard++ < 400) {
+      if (this.evIdx >= this.events.length) {
+        const s = this.SONGS[this.songIdx];
+        const gap = (s.gap || 2) * 60 / s.bpm;
+        this.next = Math.max(this.next, now + 0.05) + gap;
+        this.songIdx = (this.songIdx + 1) % this.SONGS.length;
+        this.evIdx = 0;
+        this.events = this.build(this.songIdx, this.next);
+        continue;
+      }
+      const e = this.events[this.evIdx++];
+      this.fire(e);
+      this.next = e.t + 0.0005;
     }
   },
   start() {
     this.init(); if (!this.bus) return;
     const t = Sound.ctx.currentTime;
     this.bus.gain.cancelScheduledValues(t);
-    this.bus.gain.setValueAtTime(0.0001, t);
-    this.bus.gain.exponentialRampToValueAtTime(0.34, t + 2.4);
+    this.bus.gain.setValueAtTime(Math.max(0.0001, this.bus.gain.value), t);
+    this.bus.gain.linearRampToValueAtTime(0.36, t + 2.2);
     this.pad.g.gain.cancelScheduledValues(t);
-    this.pad.g.gain.setValueAtTime(0.0001, t);
-    this.pad.g.gain.exponentialRampToValueAtTime(0.050, t + 3.8);
-    this.setChord(0, 1.0);
-    this.next = t + 0.25;
+    this.pad.g.gain.setValueAtTime(Math.max(0.0001, this.pad.g.gain.value), t);
+    this.pad.g.gain.exponentialRampToValueAtTime(0.055, t + 3.2);
+    if (!this.playing) {
+      this.playing = true;
+      this.songIdx = 0;
+      this.evIdx = 0;
+      this.next = t + 0.45;
+      this.events = this.build(this.songIdx, this.next);
+    }
     clearInterval(this.timer);
     this.timer = setInterval(() => { try { this.schedule(); } catch (e) {} }, 280);
     this.schedule();
@@ -3295,10 +3425,12 @@ const Music = {
     if (!this.bus) return;
     const t = Sound.ctx.currentTime;
     this.bus.gain.cancelScheduledValues(t);
-    this.bus.gain.linearRampToValueAtTime(0.0001, t + 1.0);
+    this.bus.gain.setValueAtTime(Math.max(0.0001, this.bus.gain.value), t);
+    this.bus.gain.linearRampToValueAtTime(0.0001, t + 0.9);
     clearInterval(this.timer); this.timer = 0;
+    this.playing = false;
   }
-};
+};;
 
 function startAudio() {
   Sound.init();
