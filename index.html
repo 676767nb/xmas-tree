@@ -678,22 +678,8 @@ body.zen .zen-restore{opacity:.88;pointer-events:auto}
   <div class="dock">
     <button class="d-btn" id="wishBtn" title="放飞螺旋祈愿彗星点亮星冠 (W)">许愿</button>
     <button class="d-btn" id="galaxyBtn" title="星散成银河 / 重新凝聚 (Space)">星散</button>
-    <button class="d-btn" id="orbitBtn" title="电影级环绕巡航赏雪 (C)">巡航</button>
-    <button class="d-btn" id="fireBtn" title="放一场烟花 (F / 双击夜空)">烟花</button>
     <button class="d-btn" id="globeBtn" title="把冬夜封进水晶球 (G)">水晶球</button>
     <span class="d-sep"></span>
-    <div class="themes" aria-label="色彩主题">
-      <button class="th-dot th-0" data-th="0" title="极光暮雪 (1)"></button>
-      <button class="th-dot th-1" data-th="1" title="松林暖夜 (2)"></button>
-      <button class="th-dot th-2" data-th="2" title="黑金香槟 (3)"></button>
-      <button class="th-dot th-3" data-th="3" title="月华绯雪 (4)"></button>
-      <button class="th-dot th-4 active" data-th="4" title="玫瑰星云 (5)"></button>
-      <button class="th-dot th-5" data-th="5" title="雪国童话 (6)"></button>
-    </div>
-    <span class="d-break"></span>
-    <span class="d-sep"></span>
-    <button class="d-btn" id="soundBtn" title="空间音效 (M)">音效</button>
-    <button class="d-btn" id="codeBtn" title="左侧 Shader 代码列 (K)">代码</button>
     <button class="d-btn" id="replayBtn" title="重播开场 (R)">重播</button>
     <button class="d-btn" id="saveBtn" title="保存纪念海报">海报</button>
     <button class="d-btn" id="zenBtn" title="纯粹赏雪模式 (H)">净屏</button>
@@ -2518,7 +2504,6 @@ function launchFireworkShell(opt) {
     n: opt.n || (122 + Math.floor(Math.random() * 46)),
     spd: opt.spd || RND(2.05, 2.75)
   });
-  Sound.fireworkWhistle();
 }
 function burstFirework(fw) {
   const r = fw.col[0], g = fw.col[1], b = fw.col[2];
@@ -2550,14 +2535,21 @@ function burstFirework(fw) {
       RND(0.55, 0.98), RND(0.026, 0.046), 1.0, Math.min(1, g + 0.22), Math.min(1, b + 0.22), -1.4, 1.05);
   }
   crownBoost = Math.max(crownBoost, 0.7);
-  Sound.fireworkBoom();
-  haptic(15);
 }
-function fireSalvo() {
+function fireSalvo(silent) {
   const n = 3 + Math.floor(Math.random() * 3);
   for (let i = 0; i < n; i++) setTimeout(() => { try { launchFireworkShell({}); } catch (e) {} }, i * 240 + Math.random() * 140);
-  Sound.whoosh();
-  toast('烟花盛放 · 愿你所愿皆成真');
+  if (!silent) toast('烟花盛放 · 愿你所愿皆成真');
+}
+// 自动烟花：常伴夜空（无声，不触发任何烟花音效）
+let autoFireNextAt = 1e9;
+function stepAutoFireworks(t) {
+  if (!UB.done || globeTarget > 0.5) return;
+  if (t < autoFireNextAt) return;
+  const many = Math.random() < 0.28;
+  autoFireNextAt = t + (many ? RND(1.9, 2.6) : RND(1.25, 2.0));
+  try { launchFireworkShell({}); } catch (e) {}
+  if (many) setTimeout(() => { try { launchFireworkShell({}); } catch (e) {} }, RND(210, 330));
 }
 
 /* ---------- 雪橇 + 3 驯鹿 掠过树梢 ---------- */
@@ -2950,6 +2942,7 @@ function replay() {
   housePulse.fill(0);
   giftBurstDone = false; autoGlobeDone = false;
   sleighNextAt = CFG.timeline.full + 0.8;
+  autoFireNextAt = CFG.timeline.full + 0.6;
   globeShake = 0;
   buildPoem(curThemeIdx);
   updateUI();
@@ -3204,7 +3197,7 @@ const Music = {
      ------------------------------------------------------------------ */
   SONGS: [
     { // 平安夜 Silent Night —— 3/4 慢板，最温柔的一首
-      name: 'Silent Night', bpm: 66, bpb: 3, transpose: 2, jingle: false, lead: 0.100, gap: 3,
+      name: 'Silent Night', bpm: 66, bpb: 3, transpose: 2, jingle: false, lead: 0.30, gap: 3,
       chords: [0, 0, 0, 0, 7, 7, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 7, 7, 0, 7, 7, 0],
       mel: [
         [[67, 1.5], [69, 0.5], [67, 1]], [[64, 3]],
@@ -3222,7 +3215,7 @@ const Music = {
       ]
     },
     { // 我们祝你圣诞快乐 We Wish You a Merry Christmas —— 3/4 轻快
-      name: 'We Wish You a Merry Christmas', bpm: 106, bpb: 3, transpose: 2, jingle: true, lead: 0.105, gap: 2,
+      name: 'We Wish You a Merry Christmas', bpm: 106, bpb: 3, transpose: 2, jingle: true, lead: 0.31, gap: 2,
       chords: [null, 0, 5, 0, 7, 0, 5, 7, 0, 0, 7, 0, 7, 0, 0, 7, 0],
       mel: [
         [[null, 2], [67, 1]],
@@ -3237,7 +3230,7 @@ const Music = {
       ]
     },
     { // 铃儿响叮当 Jingle Bells（副歌）—— 4/4 欢快
-      name: 'Jingle Bells', bpm: 112, bpb: 4, transpose: 2, jingle: true, lead: 0.105, gap: 2,
+      name: 'Jingle Bells', bpm: 112, bpb: 4, transpose: 2, jingle: true, lead: 0.31, gap: 2,
       chords: [0, 0, 0, 0, 5, 0, 7, 7, 0, 0, 0, 0, 5, 0, 7, 0],
       mel: [
         [[64, 1], [64, 1], [64, 2]], [[64, 1], [64, 1], [64, 2]],
@@ -3260,8 +3253,8 @@ const Music = {
       for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
     }
     const conv = c.createConvolver(); conv.buffer = ir;
-    const wet = c.createGain(); wet.gain.value = 0.62; conv.connect(wet); wet.connect(bus);
-    const dry = c.createGain(); dry.gain.value = 0.32; dry.connect(bus);
+    const wet = c.createGain(); wet.gain.value = 0.50; conv.connect(wet); wet.connect(bus);
+    const dry = c.createGain(); dry.gain.value = 0.42; dry.connect(bus);
     this.bus = bus; this.conv = conv; this.dry = dry;
 
     // 柔和铺底音色（随和弦缓慢换音）
@@ -3344,14 +3337,14 @@ const Music = {
       if (ch != null) {
         const root = 48 + tr + ch;            // C3 起算的和弦根音（移到 D 大调后 D3 = 146.8Hz）
         ev.push({ t: T(b0), k: 'chord', midi: root, dur: s.bpb * spb * 0.96 });
-        ev.push({ t: T(b0), k: 'note', midi: root, vel: 0.050, kind: 'bass' });
+        ev.push({ t: T(b0), k: 'note', midi: root, vel: 0.15, kind: 'bass' });
         const arp = s.bpb === 3 ? [0, 7, 4] : [0, 7, 4, 12];
         const step = s.bpb / arp.length;
-        arp.forEach((iv, i) => ev.push({ t: T(b0 + i * step), k: 'note', midi: root + 12 + iv, vel: 0.023, kind: 'arp' }));
+        arp.forEach((iv, i) => ev.push({ t: T(b0 + i * step), k: 'note', midi: root + 12 + iv, vel: 0.075, kind: 'arp' }));
       }
       if (s.jingle) {
         const beats = s.bpb === 3 ? [0, 1, 2] : [0, 1, 2, 3];
-        beats.forEach(bt => ev.push({ t: T(b0 + bt), k: 'jingle', vel: bt === 0 ? 0.014 : 0.008 }));
+        beats.forEach(bt => ev.push({ t: T(b0 + bt), k: 'jingle', vel: bt === 0 ? 0.040 : 0.022 }));
       }
     }
     let beat = 0;
@@ -3401,10 +3394,10 @@ const Music = {
     const t = Sound.ctx.currentTime;
     this.bus.gain.cancelScheduledValues(t);
     this.bus.gain.setValueAtTime(Math.max(0.0001, this.bus.gain.value), t);
-    this.bus.gain.linearRampToValueAtTime(0.36, t + 2.2);
+    this.bus.gain.linearRampToValueAtTime(1.0, t + 1.2);
     this.pad.g.gain.cancelScheduledValues(t);
     this.pad.g.gain.setValueAtTime(Math.max(0.0001, this.pad.g.gain.value), t);
-    this.pad.g.gain.exponentialRampToValueAtTime(0.055, t + 3.2);
+    this.pad.g.gain.exponentialRampToValueAtTime(0.13, t + 2.4);
     if (!this.playing) {
       this.playing = true;
       this.songIdx = 0;
@@ -3419,7 +3412,7 @@ const Music = {
   accent() {
     if (!this.bus || !Sound.ctx) return;
     const t = Sound.ctx.currentTime + 0.02;
-    [0, 7, 12, 16].forEach((s, i) => this.note(this.root * Math.pow(2, (s + 24) / 12), t + i * 0.085, 0.08));
+    [0, 7, 12, 16].forEach((s, i) => this.note(this.root * Math.pow(2, (s + 24) / 12), t + i * 0.085, 0.16));
   },
   stop() {
     if (!this.bus) return;
@@ -3435,11 +3428,19 @@ const Music = {
 function startAudio() {
   Sound.init();
   if (!Sound.ctx) return;
-  if (Sound.ctx.state === 'suspended') Sound.ctx.resume();
+  if (Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (e) {} }
   Sound.toggle(true);
-  syncSoundUI();
   Music.start();
 }
+// 兜底：任何一次触摸/点击/按键都尝试唤醒被浏览器挂起的音频（只会在已点亮后生效）
+['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
+  document.addEventListener(ev, () => {
+    if (Sound.on && Sound.ctx && Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (e) {} }
+  }, { passive: true });
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Sound.on && Sound.ctx && Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (e) {} }
+});
 function haptic(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 
 /* =========================================================================
@@ -3510,6 +3511,8 @@ function ubOpen() {
   storyStart = now;
   textStart = now + CFG.timeline.text * 1000;
   startAudio();
+  startThemeCycle();
+  autoFireNextAt = CFG.timeline.full + 0.6;
   Sound.whoosh();
   Sound.giftBurst();
   haptic(22);
@@ -3519,6 +3522,7 @@ function ubOpen() {
 }
 UB.btn.addEventListener('pointerdown', e => {
   e.preventDefault(); Sound.init(); haptic(10);
+  if (Sound.ctx && Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (err) {} }
   UB.holding = true;
   UB.t0 = performance.now(); UB.btn.classList.add('hold'); ubSetP(0);
   cancelAnimationFrame(UB.raf); UB.raf = requestAnimationFrame(ubTick);
@@ -3543,7 +3547,7 @@ let camYaw = 0, camYawVel = 0;
 let camPitch = 0.13, camPitchVel = 0; // 抬升默认俯角 0.13 rad，冰湖和树冠呈现出完美的 3D 透视
 let camZoom = 1.0, targetZoom = 1.0;
 let userInteracted = false;
-let cruiseOn = false;
+let cruiseOn = true;
 
 let mouseNDCX = 0, mouseNDCY = 0;
 let pushLevel = 0, targetPush = 0;
@@ -3662,7 +3666,7 @@ function globeBowRect() {
 
 function setCruise(on) {
   cruiseOn = on;
-  el('orbitBtn').classList.toggle('active', on);
+  const ob = el('orbitBtn'); if (ob) ob.classList.toggle('active', on);
 }
 
 canvas.addEventListener('pointerdown', e => {
@@ -3765,7 +3769,6 @@ canvas.addEventListener('pointermove', e => {
       clearTimeout(holdTimer);
       orbiting = true;
       userInteracted = true;
-      if (cruiseOn) setCruise(false);
       camYaw -= dx * 0.0068;
       camPitch = clamp(camPitch + dy * 0.0042, -0.06, 0.38);
       spinHist.push({ a: camYaw, p: camPitch, t: now });
@@ -3783,7 +3786,6 @@ function doDoubleTap(cx, cy) {
     fireSalvo();
   } else {
     camYawVel = 0; camPitchVel = 0;
-    setCruise(false);
     if (globeTarget > 0.5) setGlobe(false);
     targetZoom = 1.0; camPitch = 0.13;
     toast('视角已复位');
@@ -3960,14 +3962,6 @@ el('galaxyBtn').addEventListener('click', e => {
   toast(next ? '星尘已散作银河' : '万千星辰归位');
 });
 
-el('orbitBtn').addEventListener('click', e => {
-  e.stopPropagation();
-  const next = !cruiseOn;
-  setCruise(next);
-  userInteracted = true;
-  toast(next ? '电影环绕巡航开启' : '已暂停巡航');
-});
-
 /* ---------- v6：水晶球终章 / 烟花 / 点击驯鹿星座 ---------- */
 function setGlobe(on) {
   on = !!on;
@@ -3978,7 +3972,6 @@ function setGlobe(on) {
   if (gb) gb.classList.toggle('on', on);
   if (on) {
     if (codeNarrow() && codeOn) setCodeOn(false);
-    if (cruiseOn) setCruise(false);
     userInteracted = true;
     globeYawOff = 0; globePitchOff = 0; globeShake = 0.4;
     Sound.globeSwell();
@@ -3990,7 +3983,6 @@ function setGlobe(on) {
   }
 }
 el('globeBtn').addEventListener('click', e => { e.stopPropagation(); setGlobe(globeTarget < 0.5); });
-el('fireBtn').addEventListener('click', e => { e.stopPropagation(); fireSalvo(); haptic(10); });
 el('deerConst').addEventListener('click', e => { e.stopPropagation(); launchSleigh(); });
 el('deerConst').addEventListener('pointerdown', e => e.stopPropagation());
 
@@ -4057,36 +4049,10 @@ function setCodeOn(on) {
   }
 }
 function updateCodeColVisibility() {
-  // 宽屏（>1180px）默认展开并沿用上次偏好；窄屏默认收起，点「代码」再滑出抽屉，不自动挡屏
-  const narrow = codeNarrow();
-  let on = !narrow;
-  if (!narrow) {
-    if (urlCode !== null) on = urlCode === '1';
-    else {
-      try { const sv = localStorage.getItem('xmas_code'); if (sv === '0') on = false; else if (sv === '1') on = true; } catch (e) {}
-    }
-  }
-  if (reduceMotion) on = false;
-  setCodeOn(on);
+  // 代码列已整体关闭：任何屏幕尺寸都不再展开
+  setCodeOn(false);
 }
-function toggleCodeCol() {
-  const next = !codeOn;
-  try { localStorage.setItem('xmas_code', next ? '1' : '0'); } catch (e) {}
-  urlCode = null;
-  setCodeOn(next);
-  if (next) toast(codeNarrow() ? 'Shader 源码已展开 · 上下滑动阅读' : '代码列已展开 · 本页真实着色器');
-  else toast('代码列已收起');
-}
-el('codeBtn').addEventListener('click', e => { e.stopPropagation(); toggleCodeCol(); });
-el('ccClose').addEventListener('click', e => { e.stopPropagation(); if (codeOn) toggleCodeCol(); });
-el('ccClose').addEventListener('pointerdown', e => e.stopPropagation());
-el('ccBackdrop').addEventListener('click', e => { e.stopPropagation(); if (codeOn) toggleCodeCol(); });
-el('ccBackdrop').addEventListener('pointerdown', e => e.stopPropagation());
-codeColEl.addEventListener('scroll', () => {
-  if (!codeNarrow()) return;
-  codeAutoFollow = (codeColEl.scrollHeight - codeColEl.scrollTop - codeColEl.clientHeight) < 60;
-}, { passive: true });
-
+function toggleCodeCol() {}
 function selectTheme(idx) {
   if (isNaN(idx) || idx < 0 || idx >= THEMES.length || idx === curThemeIdx) return;
   curThemeIdx = idx;
@@ -4106,21 +4072,35 @@ document.querySelectorAll('.th-dot').forEach(btn => {
     selectTheme(parseInt(btn.dataset.th, 10));
   });
 });
-document.querySelectorAll('.th-dot').forEach(b => b.classList.toggle('active', parseInt(b.dataset.th, 10) === curThemeIdx));
 
-const soundBtn = el('soundBtn');
-function syncSoundUI() {
-  soundBtn.classList.toggle('on', Sound.on);
-  soundBtn.textContent = Sound.on ? '音效 开' : '音效';
+/* ---------- 自动变色：每 1 秒无缝切换下一套主题（不打断信笺动画、不弹提示） ---------- */
+let autoThemeTimer = 0;
+function refreshThemeLabel() {
+  const th = THEMES[curThemeIdx];
+  const p = el('themePill');
+  if (!p) return;
+  p.textContent = '';
+  p.appendChild(document.createTextNode(th.name));
+  const i = document.createElement('i');
+  i.textContent = th.sub;
+  p.appendChild(i);
+  const host = el('letterPoem');
+  if (host) {
+    const ring = th.ring;
+    host.style.setProperty('--poem-col', rgbCss([ring[0] * 0.6 + 0.40, ring[1] * 0.6 + 0.40, ring[2] * 0.6 + 0.40], 0.90));
+  }
 }
-syncSoundUI();
-soundBtn.addEventListener('click', e => {
-  e.stopPropagation();
-  Sound.toggle(!Sound.on);
-  syncSoundUI();
-  if (Sound.on) Music.start(); else Music.stop();
-  toast(Sound.on ? '空间音效与音律光效已开启' : '声音已静音');
-});
+function startThemeCycle() {
+  if (autoThemeTimer) return;
+  refreshThemeLabel();
+  autoThemeTimer = setInterval(() => {
+    curThemeIdx = (curThemeIdx + 1) % THEMES.length;
+    activeTheme.topper = THEMES[curThemeIdx].topper;
+    refreshThemeLabel();
+  }, 1000);
+}
+
+function syncSoundUI() {}
 
 el('replayBtn').addEventListener('click', e => { e.stopPropagation(); replay(); });
 el('zenBtn').addEventListener('click', e => {
@@ -4137,19 +4117,15 @@ addEventListener('keydown', e => {
   const k = e.key;
   if (e.code === 'Escape') {
     if (document.body.classList.contains('zen')) document.body.classList.remove('zen');
-    else if (codeOn && codeNarrow()) toggleCodeCol();
     else closeCard();
   }
   else if (e.code === 'Space') { e.preventDefault(); el('galaxyBtn').click(); }
   else if (k === 'w' || k === 'W') el('wishBtn').click();
-  else if (k === 'c' || k === 'C') el('orbitBtn').click();
-  else if (k === 'm' || k === 'M') el('soundBtn').click();
   else if (k === 'r' || k === 'R') replay();
   else if (k === 'h' || k === 'H') document.body.classList.toggle('zen');
   else if (k === 'f' || k === 'F') fireSalvo();
   else if (k === 'g' || k === 'G') setGlobe(globeTarget < 0.5);
   else if (k === 's' || k === 'S') launchSleigh();
-  else if (k === 'k' || k === 'K') toggleCodeCol();
   else if (k >= '1' && k <= '9') { const i = parseInt(k, 10) - 1; if (i < THEMES.length) selectTheme(i); }
 });
 
@@ -4645,6 +4621,7 @@ function frame(now) {
     launchSleigh();
     sleighNextAt = t + 26;
   }
+  stepAutoFireworks(t);
   // URL globe=1：开场尾声自动进入水晶球终章
   if (autoGlobe && !autoGlobeDone && UB.done && t >= T.full + 0.7) {
     autoGlobeDone = true;
