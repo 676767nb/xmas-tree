@@ -564,6 +564,7 @@ body.zen .zen-restore{opacity:.88;pointer-events:auto}
 </head>
 <body>
 <canvas id="gl" role="img" aria-label="极光下的星尘圣诞树"></canvas>
+<audio id="bgm" src="bgm.m4a" loop preload="auto"></audio>
 <div class="vignette"></div>
 <div class="grain"></div>
 
@@ -2946,6 +2947,7 @@ function replay() {
   globeShake = 0;
   buildPoem(curThemeIdx);
   updateUI();
+  if (BGM.started) { try { BGM.el.currentTime = 0; BGM.el.playbackRate = BGM.rate; BGM.ensurePlaying(); } catch (e) {} }
   Sound.whoosh();
 }
 
@@ -3425,20 +3427,75 @@ const Music = {
   }
 };;
 
+/* =========================================================================
+   背景轻音乐：真实音频文件 bgm.m4a（钢琴 + 八音盒 + 雪橇铃 + 弦乐），0.8 倍速循环淡入
+   若音频加载失败，则自动回退到内置合成器 Music
+   ========================================================================= */
+const BGM = {
+  el: null, target: 0.62, rate: 0.8, started: false, fadeTimer: 0, fallback: false,
+  init() {
+    if (this.el) return this.el;
+    this.el = el('bgm');
+    if (!this.el) return null;
+    this.el.volume = 0;
+    try { this.el.preservesPitch = true; this.el.playbackRate = this.rate; } catch (e) {}
+    this.el.addEventListener('error', () => {
+      this.fallback = true;
+      try { Music.init(); Music.start(); } catch (e) {}
+    });
+    return this.el;
+  },
+  // 在用户手势（长按星环）当下静音预启动，绕过移动端自动播放限制
+  prime() {
+    const a = this.init(); if (!a || this.fallback) return;
+    try { a.playbackRate = this.rate; } catch (e) {}
+    if (a.paused) { const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+  },
+  cancel() {
+    const a = this.el; if (!a || this.started) return;
+    try { a.pause(); a.currentTime = 0; a.volume = 0; } catch (e) {}
+  },
+  start() {
+    const a = this.init(); if (!a || this.fallback) return;
+    this.started = true;
+    a.loop = true;
+    try { a.preservesPitch = true; a.playbackRate = this.rate; } catch (e) {}
+    if (a.paused) { const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+    this.fadeTo(this.target, 2600);
+  },
+  fadeTo(target, ms) {
+    const a = this.el; if (!a) return;
+    clearInterval(this.fadeTimer);
+    const t0 = performance.now(), v0 = a.volume;
+    this.fadeTimer = setInterval(() => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      a.volume = Math.max(0, Math.min(1, v0 + (target - v0) * k));
+      if (k >= 1) clearInterval(this.fadeTimer);
+    }, 60);
+  },
+  ensurePlaying() {
+    if (!this.started || this.fallback) return;
+    const a = this.init(); if (!a) return;
+    if (a.paused) { const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+};
+
 function startAudio() {
   Sound.init();
   if (!Sound.ctx) return;
   if (Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (e) {} }
   Sound.toggle(true);
-  Music.start();
+  BGM.start();
 }
 // 兜底：任何一次触摸/点击/按键都尝试唤醒被浏览器挂起的音频（只会在已点亮后生效）
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
   document.addEventListener(ev, () => {
     if (Sound.on && Sound.ctx && Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (e) {} }
+    BGM.ensurePlaying();
   }, { passive: true });
 });
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) BGM.ensurePlaying();
   if (!document.hidden && Sound.on && Sound.ctx && Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (e) {} }
 });
 function haptic(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
@@ -3492,6 +3549,7 @@ function ubCancel() {
   UB.holding = false;
   cancelAnimationFrame(UB.raf); UB.raf = 0;
   UB.btn.classList.remove('hold'); ubSetP(0);
+  BGM.cancel();
 }
 function ubTick() {
   if (UB.done) return;
@@ -3518,11 +3576,12 @@ function ubOpen() {
   haptic(22);
   updateUI();
   updateCodeColVisibility();
-  setTimeout(() => { try { Music.accent(); } catch (e) {} }, (CFG.timeline.treeFull + 0.3) * 1000);
+  setTimeout(() => { try { Sound.crownArpeggio(); } catch (e) {} }, (CFG.timeline.treeFull + 0.3) * 1000);
 }
 UB.btn.addEventListener('pointerdown', e => {
   e.preventDefault(); Sound.init(); haptic(10);
   if (Sound.ctx && Sound.ctx.state === 'suspended') { try { Sound.ctx.resume(); } catch (err) {} }
+  BGM.prime();
   UB.holding = true;
   UB.t0 = performance.now(); UB.btn.classList.add('hold'); ubSetP(0);
   cancelAnimationFrame(UB.raf); UB.raf = requestAnimationFrame(ubTick);
